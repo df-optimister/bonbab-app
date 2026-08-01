@@ -31,6 +31,7 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # typescript
@@ -39,3 +40,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Supabase CLI local link state (project ref, org id, pooler host)
+supabase/.temp/
+
+# internal business strategy doc — not for public repo
+reference/BONBAB_PROJECT_MASTER.md

@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BONBAB Loyalty App — Prototype</title>
+<style>
+  :root{
+    --cream:#FDFAF5;
+    --beige:#F0E9D8;
+    --gold:#C8A96E;
+    --brown:#3D2B1F;
+    --red:#CC2222;
+    --muted:#8a7a63;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#e7e7e7;
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    color:var(--brown);
+  }
+  button{ font-family:inherit; }
+
+  .phone-frame{
+    width:390px;
+    height:844px;
+    background:var(--cream);
+    border-radius:44px;
+    border:8px solid #111;
+    box-shadow:0 30px 70px rgba(0,0,0,0.4);
+    overflow:hidden;
+    position:relative;
+  }
+
+  .status-bar{
+    height:44px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 26px;
+    font-size:13px;
+    font-weight:600;
+    color:var(--brown);
+    flex-shrink:0;
+  }
+
+  /* ---------- Splash ---------- */
+  .screen-splash{
+    position:absolute;
+    inset:0;
+    z-index:50;
+    background:var(--brown);
+    display:flex;
+    flex-direction:column;
+    transition:opacity .6s ease, visibility .6s ease;
+  }
+  .screen-splash.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+  .splash-bg{ position:relative; flex:1; display:flex; }
+  .splash-photo{
+    flex:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:46px;
+    opacity:.45;
+  }
+  .splash-photo.p1{ background:#2c1f15; }
+  .splash-photo.p2{ background:#352419; }
+  .splash-photo.p3{ background:#3d2b1f; }
+  .splash-content{
+    position:absolute;
+    top:50%; left:0; right:0;
+    transform:translateY(-50%);
+    text-align:center;
+    color:var(--cream);
+  }
+  .welcome-label{ font-size:14px; opacity:.8; margin:0; }
+  .welcome-name{ font-size:30px; margin:6px 0; font-weight:800; }
+  .welcome-sub{ font-size:12px; opacity:.7; margin:0; }
+  .splash-logo{
+    padding:36px 0 44px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+  }
+  .logo-badge{
+    background:var(--red);
+    color:#fff;
+    font-size:12px;
+    padding:4px 8px;
+    border-radius:6px;
+    font-weight:700;
+  }
+  .logo-word{ color:var(--cream); font-size:22px; font-weight:800; letter-spacing:1px; }
+
+  /* ---------- App shell ---------- */
+  .app-shell{ position:absolute; inset:0; display:flex; flex-direction:column; }
+  .screen-content{ flex:1; overflow-y:auto; padding:4px 20px 20px; }
+
+  .tab-bar{
+    height:72px;
+    display:flex;
+    border-top:1px solid var(--beige);
+    background:var(--cream);
+    flex-shrink:0;
+  }
+  .tab-btn{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    background:none;
+    border:none;
+    font-size:11px;
+    color:#a89b86;
+    cursor:pointer;
+  }
+  .tab-btn .tab-icon{ font-size:20px; }
+  .tab-btn.active{ color:var(--red); font-weight:700; }
+
+  /* ---------- Shared bits ---------- */
+  .qr-title{ text-align:center; font-weight:700; color:var(--brown); margin:14px 0 18px; font-size:16px; }
+  .btn-primary{
+    width:100%;
+    background:var(--red);
+    color:#fff;
+    border:none;
+    border-radius:14px;
+    padding:14px;
+    font-size:15px;
+    font-weight:700;
+    cursor:pointer;
+  }
+  .btn-primary:disabled{ background:#e7d3d3; color:#fff; cursor:not-allowed; }
+  .btn-primary:active:not(:disabled){ transform:scale(0.98); }
+
+  /* Home */
+  .home-header{ display:flex; align-items:center; justify-content:space-between; padding:14px 0 10px; }
+  .brand-logo{ display:flex; align-items:center; gap:6px; font-weight:800; color:var(--brown); font-size:18px; }
+  .brand-logo .badge{ background:var(--red); color:#fff; font-size:10px; padding:2px 6px; border-radius:5px; }
+  .notif-badge{
+    background:var(--red); color:#fff; border-radius:999px;
+    min-width:22px; height:22px; display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; padding:0 6px;
+  }
+  .stamp-card{ background:var(--beige); border-radius:20px; padding:20px; text-align:center; }
+  .stamp-card h3{ margin:0 0 16px; font-size:14px; color:var(--brown); font-weight:700; }
+  .stamp-grid{ display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+  .stamp-grid + .stamp-grid{ margin-top:10px; }
+  .stamp{
+    width:38px; height:38px; border-radius:50%;
+    border:2px solid var(--gold);
+    display:flex; align-items:center; justify-content:center;
+    margin:0 auto; font-size:15px; color:#fff;
+    transition:background .25s, transform .25s;
+  }
+  .stamp.filled{ background:var(--gold); }
+  .stamp-progress{ font-size:12px; color:var(--muted); margin:14px 0 14px; }
+
+  .feedback-section{ margin-top:22px; }
+  .feedback-section h4{ font-size:13px; color:var(--brown); margin:0 0 10px; }
+  .feedback-card{ background:#fff; border-left:3px solid var(--red); border-radius:10px; padding:10px 14px; margin-bottom:8px; }
+  .feedback-quote{ font-size:13px; font-weight:600; margin:0; }
+  .feedback-reply{ font-size:12px; color:var(--muted); margin:4px 0 0; }
+
+  .event-banner{
+    margin-top:18px;
+    background:rgba(200,169,110,0.18);
+    border:1px solid var(--gold);
+    border-radius:14px;
+    padding:12px 16px;
+    cursor:pointer;
+  }
+  .event-banner.alert{ background:#fff3f3; border-color:var(--red); }
+  .event-banner strong{ display:block; font-size:13px; color:var(--brown); }
+  .event-banner span{ font-size:11px; color:var(--muted); }
+
+  /* QR */
+  .segmented{ display:flex; background:var(--beige); border-radius:12px; padding:4px; margin-bottom:22px; }
+  .segmented button{
+    flex:1; border:none; background:none; padding:10px 4px; border-radius:9px;
+    font-size:12px; font-weight:700; color:var(--muted); cursor:pointer;
+  }
+  .segmented button.active{ background:#fff; color:var(--brown); box-shadow:0 2px 6px rgba(0,0,0,0.08); }
+
+  .scan-frame{ width:220px; height:220px; margin:0 auto; position:relative; }
+  .scan-corner{ position:absolute; width:32px; height:32px; border-color:var(--gold); border-style:solid; }
+  .scan-icon{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:50px; color:var(--gold); }
+  .scan-caption{ text-align:center; font-size:12px; color:var(--muted); margin-top:18px; }
+
+  .my-qr-frame{
+    width:200px; height:200px; margin:0 auto;
+    background:#fff; border-radius:16px; padding:14px;
+    box-shadow:0 4px 16px rgba(0,0,0,0.08);
+  }
+  .my-qr-grid{ width:100%; height:100%; display:grid; gap:1px; }
+  .qr-cell{ background:transparent; }
+  .qr-cell.on{ background:var(--brown); border-radius:1px; }
+  .my-qr-id{ text-align:center; font-size:13px; font-weight:700; color:var(--brown); margin:14px 0 4px; letter-spacing:1px; }
+  .btn-secondary{
+    width:100%; background:#fff; color:var(--brown); border:2px dashed var(--gold);
+    border-radius:14px; padding:12px; font-size:13px; font-weight:700; cursor:pointer; margin-top:18px;
+  }
+  .btn-secondary:active{ transform:scale(0.98); }
+  .demo-tag{ display:block; text-align:center; font-size:10px; color:var(--muted); margin-top:8px; }
+
+  /* Events */
+  .event-card{
+    background:#fff; border-radius:14px; padding:14px 16px; margin-bottom:12px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.05); cursor:pointer;
+  }
+  .event-badge{
+    display:inline-block; background:var(--red); color:#fff;
+    font-size:10px; font-weight:700; padding:2px 8px; border-radius:6px; margin-bottom:6px;
+  }
+  .event-card h4{ margin:0 0 4px; font-size:14px; color:var(--brown); }
+  .event-card p{ margin:0; font-size:12px; color:var(--muted); }
+  .event-cta{ font-size:12px; color:var(--red); font-weight:700; margin-top:8px; }
+
+  /* Rewards / Stamp tracker */
+  .stamp-log{ margin-top:14px; }
+  .stamp-log-item{
+    display:flex; align-items:center; gap:12px;
+    background:#fff; border-radius:10px; padding:10px 14px; margin-bottom:8px;
+    border:1px solid #eee;
+  }
+  .stamp-log-index{
+    width:26px; height:26px; border-radius:50%;
+    background:var(--gold); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:700; flex-shrink:0;
+  }
+  .stamp-log-date{ font-size:13px; font-weight:600; color:var(--brown); }
+  .stamp-log-branch{ font-size:11px; color:var(--muted); margin-top:1px; }
+  .empty-note{ font-size:12px; color:var(--muted); text-align:center; padding:14px 0; }
+  .lifetime-note{ font-size:11px; color:var(--muted); text-align:center; margin:16px 0; }
+  .stats-card{ text-align:center; background:var(--beige); border-radius:18px; padding:22px; margin-bottom:18px; }
+  .big-num{ font-size:38px; font-weight:800; color:var(--brown); line-height:1; }
+  .stats-sub{ font-size:11px; color:var(--muted); margin-top:6px; }
+  .reward-item{
+    background:#fff; border-radius:12px; padding:12px 14px; margin-bottom:10px;
+    display:flex; justify-content:space-between; align-items:center; border:1px solid #eee;
+  }
+  .reward-item.available{ border-color:var(--red); background:#fff6f6; }
+  .reward-name{ font-size:13px; font-weight:700; color:var(--brown); }
+  .reward-date{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .reward-status{ font-size:10px; font-weight:700; padding:4px 9px; border-radius:6px; white-space:nowrap; }
+  .reward-status.used{ background:#eee; color:#999; }
+  .reward-status.available{ background:var(--red); color:#fff; }
+
+  /* Toast */
+  .toast{
+    position:absolute;
+    left:20px; right:20px; bottom:88px;
+    background:var(--brown); color:#fff;
+    padding:12px 16px; border-radius:12px;
+    font-size:13px; text-align:center;
+    opacity:0; transform:translateY(10px);
+    transition:opacity .3s, transform .3s;
+    pointer-events:none;
+    z-index:60;
+  }
+  .toast.show{ opacity:1; transform:translateY(0); }
+</style>
+</head>
+<body>
+
+  <div class="phone-frame">
+    <div class="status-bar">
+      <span id="statusTime">9:41</span>
+      <span>●●●●  📶  🔋</span>
+    </div>
+
+    <!-- Splash: shown once on load, fades after 3s -->
+    <div class="screen-splash" id="splash">
+      <div class="splash-bg">
+        <div class="splash-photo p1">🍱</div>
+        <div class="splash-photo p2">🍗</div>
+        <div class="splash-photo p3">🍚</div>
+      </div>
+      <div class="splash-content">
+        <p class="welcome-label">Welcome Back,</p>
+        <h1 class="welcome-name" id="welcomeName">James 👋</h1>
+        <p class="welcome-sub">Modern Korean Takeaway · Fleet St</p>
+      </div>
+      <div class="splash-logo">
+        <span class="logo-badge">본밥</span>
+        <span class="logo-word">BONBAB</span>
+      </div>
+    </div>
+
+    <!-- App shell: tabs -->
+    <div class="app-shell">
+      <div class="screen-content" id="screenContent"></div>
+      <div class="tab-bar">
+        <button class="tab-btn" data-tab="home"><span class="tab-icon">🏠</span><span>Home</span></button>
+        <button class="tab-btn" data-tab="qr"><span class="tab-icon">📷</span><span>Scan</span></button>
+        <button class="tab-btn" data-tab="events"><span class="tab-icon">🔔</span><span>Events</span></button>
+        <button class="tab-btn" data-tab="rewards"><span class="tab-icon">🎁</span><span>Rewards</span></button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+<script>
+  const STORAGE_KEY = 'bonbab_proto_state';
+
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function todayLabel(){
+    return new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  }
+
+  const defaultState = {
+    version:3,
+    customerName:'James',
+    memberId:'JM-4821',
+    stamps:6,
+    lifetimeStamps:24,
+    dailyScan:{date:todayStr(), count:0},
+    qrMode:'store',
+    stampLog:[
+      {date:'2 Jun 2026', branch:'Fleet St'},
+      {date:'5 Jun 2026', branch:'Fleet St'},
+      {date:'8 Jun 2026', branch:'Fleet St'},
+      {date:'11 Jun 2026', branch:'Fleet St'},
+      {date:'13 Jun 2026', branch:'Fleet St'},
+      {date:'15 Jun 2026', branch:'Fleet St'}
+    ],
+    rewards:[
+      {name:'Free Bento Box', status:'available', meta:'Expires 20 Jun 2026'},
+      {name:'Free Rice Bowl', status:'used', meta:'Used · 14 Apr 2026 · Fleet St'},
+      {name:'Free Fried Chicken', status:'used', meta:'Used · 3 May 2026 · Fleet St'}
+    ],
+    activeTab:'home'
+  };
+
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        const parsed = JSON.parse(raw);
+        if(parsed.version === defaultState.version) return parsed;
+      }
+    }catch(e){}
+    return JSON.parse(JSON.stringify(defaultState));
+  }
+  function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  let state = loadState();
+
+  const feedbackData = [
+    {quote:'"Chicken was absolutely fire 🔥"', reply:"— That's our Yangnyeom — thank you!"},
+    {quote:'"More seating please!"', reply:'— New seats added at Fleet St 🪑'}
+  ];
+
+  const eventsData = [
+    {badge:'LIMITED', title:'Double Stamp Weekend', sub:'Sat 17 – Sun 18 May · All branches'},
+    {title:'New Menu Drop 🆕', sub:'Spicy Tuna Bowl — now available', cta:'View Menu →'},
+    {title:'Refer a Friend 🎁', sub:'Get 2 bonus stamps each', cta:'Share Code →'},
+    {title:'JUNG Festival Pop-Up 📍', sub:'Catch us at the festival this weekend', cta:'Get Directions →'}
+  ];
+
+  function hasAvailableReward(){ return state.rewards.some(r => r.status === 'available'); }
+
+  function strHash(str){
+    let h = 0;
+    for(let i=0;i<str.length;i++){ h = (h*31 + str.charCodeAt(i)) >>> 0; }
+    return h || 1;
+  }
+
+  function generateQrPattern(seed){
+    const size = 9;
+    let h = strHash(seed);
+    const finder = new Set();
+    const addBlock = (r0,c0) => { for(let r=r0;r<r0+3;r++) for(let c=c0;c<c0+3;c++) finder.add(r*size+c); };
+    addBlock(0,0); addBlock(0,size-3); addBlock(size-3,0);
+    let html = '';
+    for(let i=0;i<size*size;i++){
+      let on;
+      if(finder.has(i)){
+        on = true;
+      } else {
+        h ^= h<<13; h >>>= 0; h ^= h>>>17; h ^= h<<5; h >>>= 0;
+        on = (h & 1) === 1;
+      }
+      html += `<div class="qr-cell ${on ? 'on' : ''}"></div>`;
+    }
+    return {html, size};
+  }
+
+  function resetDailyIfNeeded(){
+    if(state.dailyScan.date !== todayStr()){
+      state.dailyScan = {date:todayStr(), count:0};
+    }
+  }
+
+  // ---------- Renderers ----------
+  function renderHome(){
+    const rows = [0,1].map(row=>{
+      const cells = Array.from({length:5}).map((_,i)=>{
+        const idx = row*5+i+1;
+        const filled = idx <= state.stamps;
+        return `<div class="stamp ${filled?'filled':''}">${filled?'✓':''}</div>`;
+      }).join('');
+      return `<div class="stamp-grid">${cells}</div>`;
+    }).join('');
+
+    const ready = state.stamps >= 10;
+    const progressText = ready
+      ? `${state.stamps} / 10 stamps · Free Item ready! 🎉`
+      : `${state.stamps} / 10 stamps`;
+
+    const feedbackHtml = feedbackData.map(f =>
+      `<div class="feedback-card"><p class="feedback-quote">${f.quote}</p><p class="feedback-reply">${f.reply}</p></div>`
+    ).join('');
+
+    const availableCount = state.rewards.filter(r=>r.status==='available').length;
+    const notifBadge = availableCount > 0 ? `<div class="notif-badge">${availableCount}</div>` : '';
+
+    return `
+      <div class="home-header">
+        <div class="brand-logo"><span class="badge">본밥</span>BONBAB</div>
+        ${notifBadge}
+      </div>
+      <div class="stamp-card">
+        <h3>Your Stamp Card</h3>
+        ${rows}
+        <p class="stamp-progress">${progressText}</p>
+        <button class="btn-primary" data-action="use-reward" ${ready ? '' : 'disabled'}>Use Free Item →</button>
+      </div>
+      <div class="feedback-section">
+        <h4>Committed to Your Satisfaction</h4>
+        ${feedbackHtml}
+      </div>
+      <div class="event-banner" data-action="go-events">
+        <strong>🎉 Double Stamp Weekend</strong>
+        <span>This Sat–Sun only · Tap to learn more →</span>
+      </div>
+    `;
+  }
+
+  function renderQR(){
+    const mode = state.qrMode || 'store';
+    const ready = state.stamps >= 10 || hasAvailableReward();
+    const rewardBlock = ready ? `
+      <div class="event-banner alert" style="margin-top:24px;">
+        <strong>🎁 1 Free Item Available!</strong>
+      </div>
+      <button class="btn-primary" style="margin-top:10px;" data-action="use-reward">Redeem Reward</button>
+    ` : '';
+
+    let modeBlock;
+    if(mode === 'store'){
+      modeBlock = `
+        <div class="scan-frame">
+          <div class="scan-corner" style="top:0;left:0;border-width:4px 0 0 4px;border-top-left-radius:14px;"></div>
+          <div class="scan-corner" style="top:0;right:0;border-width:4px 4px 0 0;border-top-right-radius:14px;"></div>
+          <div class="scan-corner" style="bottom:0;left:0;border-width:0 0 4px 4px;border-bottom-left-radius:14px;"></div>
+          <div class="scan-corner" style="bottom:0;right:0;border-width:0 4px 4px 0;border-bottom-right-radius:14px;"></div>
+          <div class="scan-icon">▦</div>
+        </div>
+        <p class="scan-caption">Point camera at store QR code</p>
+        <button class="btn-primary" style="margin-top:22px;" data-action="scan" data-source="self">Simulate Scan</button>
+      `;
+    } else {
+      const qr = generateQrPattern(state.memberId);
+      modeBlock = `
+        <div class="my-qr-frame">
+          <div class="my-qr-grid" style="grid-template-columns:repeat(${qr.size},1fr);grid-template-rows:repeat(${qr.size},1fr);">${qr.html}</div>
+        </div>
+        <p class="my-qr-id">BONBAB · ${state.memberId}</p>
+        <p class="scan-caption">Show this code to staff</p>
+        <button class="btn-secondary" data-action="scan" data-source="staff">(Demo) Staff Scanned → Add Stamp</button>
+        <span class="demo-tag">In-store, staff scan this directly with the POS scanner</span>
+      `;
+    }
+
+    return `
+      <p class="qr-title">Scan &amp; Stamp</p>
+      <div class="segmented">
+        <button data-action="qr-mode" data-mode="store" class="${mode==='store' ? 'active' : ''}">Scan Store QR</button>
+        <button data-action="qr-mode" data-mode="self" class="${mode==='self' ? 'active' : ''}">Show My Code</button>
+      </div>
+      ${modeBlock}
+      ${rewardBlock}
+    `;
+  }
+
+  function renderEvents(){
+    const cards = eventsData.map((e,i) => `
+      <div class="event-card" data-action="event-cta" data-index="${i}">
+        ${e.badge ? `<span class="event-badge">${e.badge}</span>` : ''}
+        <h4>${e.title}</h4>
+        <p>${e.sub}</p>
+        ${e.cta ? `<div class="event-cta">${e.cta}</div>` : ''}
+      </div>
+    `).join('');
+    return `<p class="qr-title">Events &amp; Offers</p>${cards}`;
+  }
+
+  function renderRewards(){
+    const used = state.rewards.filter(r=>r.status==='used').length;
+    const pending = state.rewards.filter(r=>r.status==='available').length;
+    const ready = state.stamps >= 10;
+
+    const rows = [0,1].map(row=>{
+      const cells = Array.from({length:5}).map((_,i)=>{
+        const idx = row*5+i+1;
+        const filled = idx <= state.stamps;
+        return `<div class="stamp ${filled?'filled':''}">${filled?'✓':''}</div>`;
+      }).join('');
+      return `<div class="stamp-grid">${cells}</div>`;
+    }).join('');
+
+    const logItems = state.stampLog.length ? state.stampLog.map((s,i) => `
+      <div class="stamp-log-item">
+        <span class="stamp-log-index">${i+1}</span>
+        <div>
+          <div class="stamp-log-date">${s.date}</div>
+          <div class="stamp-log-branch">${s.branch}</div>
+        </div>
+      </div>
+    `).join('') : `<p class="empty-note">No stamps yet. Scan a QR code to get started!</p>`;
+
+    const items = state.rewards.map(r => `
+      <div class="reward-item ${r.status==='available' ? 'available' : ''}">
+        <div>
+          <div class="reward-name">${r.status==='available' ? '🎁' : '✓'} ${r.name}</div>
+          <div class="reward-date">${r.meta}</div>
+        </div>
+        <span class="reward-status ${r.status}">${r.status==='available' ? 'Available' : 'Used'}</span>
+      </div>
+    `).join('');
+
+    const useBtn = (pending > 0 || ready) ? `<button class="btn-primary" data-action="use-reward">Use Reward →</button>` : '';
+
+    return `
+      <p class="qr-title">My Stamps</p>
+      <div class="stamp-card">
+        <h3>Stamp Tracker</h3>
+        ${rows}
+        <p class="stamp-progress">${state.stamps} / 10 stamps${ready ? ' · Free Item ready! 🎉' : ''}</p>
+      </div>
+      <div class="stamp-log">
+        ${logItems}
+      </div>
+      <p class="lifetime-note">Total stamps earned: <strong>${state.lifetimeStamps}</strong> · ${used} free items used · ${pending} pending</p>
+      ${useBtn}
+      <h4 style="font-size:13px;color:var(--brown);margin:22px 0 10px;">Reward History</h4>
+      ${items}
+    `;
+  }
+
+  const renderers = {home:renderHome, qr:renderQR, events:renderEvents, rewards:renderRewards};
+
+  function renderScreen(){
+    document.getElementById('screenContent').innerHTML = renderers[state.activeTab]();
+    document.querySelectorAll('.tab-btn').forEach(btn=>{
+      btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+    });
+  }
+
+  function switchTab(tab){
+    state.activeTab = tab;
+    saveState();
+    renderScreen();
+  }
+
+  let toastTimer;
+  function showToast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=> t.classList.remove('show'), 2200);
+  }
+
+  function handleScan(source){
+    resetDailyIfNeeded();
+    if(state.dailyScan.count >= 2){
+      showToast("You've collected today's stamps 🙏 Come back tomorrow!");
+      return;
+    }
+    if(state.stamps >= 10){
+      showToast('Your Free Item is already ready! Use it first 🎁');
+      return;
+    }
+    state.dailyScan.count++;
+    state.stamps++;
+    state.lifetimeStamps++;
+    state.stampLog.push({date: todayLabel(), branch:'Fleet St'});
+    saveState();
+    renderScreen();
+    if(state.stamps >= 10){
+      showToast('🎉 10/10 complete! Your Free Item is ready!');
+    } else if(source === 'staff'){
+      showToast('✅ Staff confirmed! +1 stamp');
+    } else {
+      showToast('+1 stamp! ✨');
+    }
+  }
+
+  function handleUseReward(){
+    if(state.stamps >= 10){
+      state.stamps = 0;
+      state.stampLog = [];
+      state.rewards.unshift({name:'Free Item', status:'used', meta:`Used · ${todayLabel()} · Fleet St`});
+    } else {
+      const avail = state.rewards.find(r => r.status === 'available');
+      if(!avail) return;
+      avail.status = 'used';
+      avail.meta = `Used · ${todayLabel()} · Fleet St`;
+    }
+    saveState();
+    renderScreen();
+    showToast('🎉 Reward redeemed! Enjoy your free item.');
+  }
+
+  document.addEventListener('click', function(e){
+    const tabBtn = e.target.closest('.tab-btn');
+    if(tabBtn){ switchTab(tabBtn.dataset.tab); return; }
+
+    const actionEl = e.target.closest('[data-action]');
+    if(!actionEl) return;
+    const action = actionEl.dataset.action;
+
+    if(action === 'scan') handleScan(actionEl.dataset.source);
+    else if(action === 'use-reward') handleUseReward();
+    else if(action === 'go-events') switchTab('events');
+    else if(action === 'qr-mode'){
+      state.qrMode = actionEl.dataset.mode;
+      saveState();
+      renderScreen();
+    }
+    else if(action === 'event-cta'){
+      const ev = eventsData[actionEl.dataset.index];
+      showToast(`📣 ${ev.title.replace(/[^\w\s&]/g,'').trim()} — noted!`);
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', function(){
+    resetDailyIfNeeded();
+    saveState();
+    document.getElementById('welcomeName').textContent = state.customerName + ' 👋';
+    document.getElementById('statusTime').textContent =
+      new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    renderScreen();
+    setTimeout(()=>{
+      document.getElementById('splash').classList.add('hidden');
+    }, 3000);
+  });
+</script>
+</body>
+</html>
