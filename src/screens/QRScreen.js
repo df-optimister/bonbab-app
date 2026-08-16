@@ -4,9 +4,9 @@ import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { colors } from '../constants/colors';
+import { STAMP_GOAL } from '../constants/loyalty';
 import { useAppState } from '../context/AppStateContext';
 
-const STAMP_GOAL = 10;
 const STORE_QR_VALUE = 'BONBAB-STORE-CHECKIN';
 
 // QR generators / mobile keyboards often add a trailing newline, swap the
@@ -28,19 +28,34 @@ export default function QRScreen() {
   const cameraActive = qrMode === 'store' && isFocused && permission?.granted;
 
   const handleBarcodeScanned = useCallback(
-    ({ data }) => {
+    async ({ data }) => {
       if (scanLockRef.current) return;
       scanLockRef.current = true;
 
-      if (normalizeQrValue(data) === STORE_QR_VALUE) {
-        scanStamp('store');
-      } else {
-        Alert.alert('Not a BONBAB code', "That QR code isn't a valid BONBAB store code.");
+      try {
+        if (normalizeQrValue(data) === STORE_QR_VALUE) {
+          // Forward the raw scanned text (not just the 'store' label) so the
+          // server can independently verify it actually saw the store QR —
+          // this local check is a fast-fail UX gate only, not the real proof.
+          //
+          // Awaited (not fire-and-forget): the camera keeps emitting
+          // onBarcodeScanned while the same code is in frame, and the old
+          // fixed-2.5s unlock timer started counting down immediately —
+          // if the RPC round-trip took longer than that (slow network), the
+          // lock released before the first call finished, letting a second
+          // scan fire a second real add_stamp call for one physical scan
+          // (confirmed live: one scan → two stamps recorded, one toast
+          // seen). The lock must cover the request itself, not just a
+          // fixed timer.
+          await scanStamp('store', data);
+        } else {
+          Alert.alert('Not a BONBAB code', "That QR code isn't a valid BONBAB store code.");
+        }
+      } finally {
+        setTimeout(() => {
+          scanLockRef.current = false;
+        }, 2500);
       }
-
-      setTimeout(() => {
-        scanLockRef.current = false;
-      }, 2500);
     },
     [scanStamp]
   );
@@ -119,10 +134,14 @@ export default function QRScreen() {
           </View>
           <Text style={styles.memberId}>BONBAB · {memberId}</Text>
           <Text style={styles.caption}>Show this code to staff</Text>
-          <Pressable style={styles.secondaryButton} onPress={() => scanStamp('staff')}>
-            <Text style={styles.secondaryButtonText}>(Demo) Staff Scanned → Add Stamp</Text>
-          </Pressable>
-          <Text style={styles.demoTag}>In-store, staff scan this directly with the POS scanner</Text>
+          {__DEV__ && (
+            <>
+              <Pressable style={styles.secondaryButton} onPress={() => scanStamp('staff')}>
+                <Text style={styles.secondaryButtonText}>(Demo) Staff Scanned → Add Stamp</Text>
+              </Pressable>
+              <Text style={styles.demoTag}>In-store, staff scan this directly with the POS scanner</Text>
+            </>
+          )}
         </View>
       )}
 

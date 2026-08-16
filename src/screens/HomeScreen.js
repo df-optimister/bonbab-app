@@ -3,11 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../constants/colors';
 import StampGrid from '../components/StampGrid';
+import { STAMP_GOAL } from '../constants/loyalty';
 import { useAppState } from '../context/AppStateContext';
 import SettingsScreen from './SettingsScreen';
 import InboxScreen from './InboxScreen';
-
-const STAMP_GOAL = 10;
 
 const feedbackData = [
   { quote: '"Chicken was absolutely fire 🔥"', reply: "— That's our Yangnyeom — thank you!" },

@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { supabase } from '../lib/supabase';
-import { CONFIRM_EMAIL_REDIRECT } from '../constants/urls';
+import { STAMP_GOAL } from '../constants/loyalty';
+import { todayLabel, formatDate } from '../utils/date';
 
-const STAMP_GOAL = 10;
 const AppStateContext = createContext(null);
 
 Notifications.setNotificationHandler({
@@ -17,16 +17,33 @@ Notifications.setNotificationHandler({
   }),
 });
 
-function todayLabel() {
-  return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// Deterministic per-user, per-attempt member ID: slides an 8-hex-char window
+// across the user's own UUID (32 hex chars once dashes are stripped) so a
+// retry after a rare unique_violation produces a genuinely different
+// candidate rather than repeating the same value forever.
+function generateMemberId(userId, attempt = 0) {
+  const hex = userId.replace(/-/g, '');
+  const offset = attempt * 4; // 5 attempts max -> offset 0,4,8,12,16, well within hex.length-8 (24)
+  return 'BNB-' + hex.slice(offset, offset + 8).toUpperCase();
 }
 
-function todayStr() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function generateMemberId(userId) {
-  return 'BNB-' + userId.replace(/-/g, '').slice(0, 4).toUpperCase();
+// Edge functions return a structured { error: 'some_code', message? } JSON
+// body on non-2xx responses, but supabase-js's functions.invoke() surfaces
+// that as a FunctionsHttpError whose body must be read from error.context —
+// it doesn't throw and doesn't auto-parse the body for you. `message`
+// (when present) carries a human-readable detail — e.g. GoTrue's actual
+// password-policy reason — that the bare `code` doesn't convey.
+async function extractFunctionError(error) {
+  if (!error) return { code: null, message: null };
+  try {
+    if (error.context && typeof error.context.json === 'function') {
+      const body = await error.context.json();
+      if (body?.error) return { code: body.error, message: body.message || null };
+    }
+  } catch {
+    // fall through to the generic message below
+  }
+  return { code: 'unknown_error', message: error.message || null };
 }
 
 export function AppStateProvider({ children, session }) {
@@ -96,26 +113,42 @@ export function AppStateProvider({ children, session }) {
         .single();
 
       if (customerError?.code === 'PGRST116') {
-        const newMemberId = generateMemberId(userId);
         const meta = session.user.user_metadata || {};
         const displayName = meta.name || session.user.email?.split('@')[0] || 'Member';
-        const { data: created, error: createError } = await supabase
-          .from('customers')
-          .insert({
-            id: userId,
-            name: displayName,
-            first_name: meta.first_name || null,
-            last_name: meta.last_name || null,
-            member_id: newMemberId,
-            phone: meta.phone || null,
-            country: meta.country || null,
-            address: meta.address || null,
-            gender: meta.gender || null,
-          })
-          .select()
-          .single();
-        if (createError) {
-          console.error('customer creation error:', createError);
+        const customerFields = {
+          id: userId,
+          name: displayName,
+          first_name: meta.first_name || null,
+          last_name: meta.last_name || null,
+          phone: meta.phone || null,
+          country: meta.country || null,
+          address: meta.address || null,
+          gender: meta.gender || null,
+        };
+
+        // Retry on a member_id collision (Postgres 23505) instead of giving
+        // up after one attempt — a single silent failure here used to leave
+        // the customer row permanently missing, bricking the account.
+        const MAX_ATTEMPTS = 5;
+        let created = null;
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          const { data, error: createError } = await supabase
+            .from('customers')
+            .insert({ ...customerFields, member_id: generateMemberId(userId, attempt) })
+            .select()
+            .single();
+          if (!createError) {
+            created = data;
+            break;
+          }
+          if (createError.code !== '23505') {
+            console.error('customer creation error:', createError);
+            break;
+          }
+          // 23505 = unique_violation on member_id — regenerate and retry.
+        }
+        if (!created) {
+          console.error('customer creation failed after retries: member_id collisions exhausted');
         }
         customer = created;
       }
@@ -175,11 +208,7 @@ export function AppStateProvider({ children, session }) {
       setLifetimeStamps(allStamps.length);
       setStampLog(
         cycleStamps.map((s) => ({
-          date: new Date(s.scanned_at).toLocaleDateString('en-GB', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          }),
+          date: formatDate(s.scanned_at),
           branch: s.branch,
         }))
       );
@@ -188,11 +217,7 @@ export function AppStateProvider({ children, session }) {
         id: r.id,
         name: r.name,
         status: 'used',
-        meta: `Used · ${new Date(r.redeemed_at).toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        })} · ${r.branch}`,
+        meta: `Used · ${formatDate(r.redeemed_at)} · ${r.branch}`,
       }));
 
       setRewards(
@@ -212,8 +237,11 @@ export function AppStateProvider({ children, session }) {
   }, [loadData]);
 
   const scanStamp = useCallback(
-    async (source) => {
-      const { data, error } = await supabase.rpc('add_stamp', { p_source: source });
+    async (source, scannedValue = null) => {
+      const { data, error } = await supabase.rpc('add_stamp', {
+        p_source: source,
+        p_scanned_value: scannedValue,
+      });
 
       if (error) {
         showToast('Something went wrong. Try again.');
@@ -221,10 +249,15 @@ export function AppStateProvider({ children, session }) {
       }
 
       if (!data.success) {
+        // 'daily_limit_reached' is unreachable as of 2026-08-16 — the
+        // server no longer enforces a per-day cap (see constants/loyalty.js)
+        // — kept in case a cap is ever reintroduced.
         if (data.error === 'daily_limit_reached') {
           showToast("You've collected today's stamps 🙏 Come back tomorrow!");
         } else if (data.error === 'reward_ready') {
           showToast('Your Free Item is already ready! Use it first 🎁');
+        } else if (data.error === 'invalid_qr') {
+          showToast("That doesn't look like a valid BONBAB code.");
         }
         return;
       }
@@ -246,7 +279,7 @@ export function AppStateProvider({ children, session }) {
         showToast('+1 stamp! ✨');
       }
     },
-    [userId, showToast]
+    [showToast]
   );
 
   const useReward = useCallback(async () => {
@@ -302,15 +335,17 @@ export function AppStateProvider({ children, session }) {
 
       if (dbError) return { error: dbError.message };
 
+      // Only first_name/last_name/name are mirrored into user_metadata —
+      // App.js's splash greeting reads them from the JWT before the first
+      // customers-row fetch completes. phone/country/address/gender are
+      // NOT re-read from user_metadata anywhere after first login, so
+      // mirroring them here only widened what's embedded in the JWT for no
+      // benefit.
       await supabase.auth.updateUser({
         data: {
           first_name: newFirstName,
           last_name: newLastName,
           name: displayName,
-          phone: newPhone,
-          country: newCountry,
-          address: newAddress,
-          gender: newGender,
         },
       });
 
@@ -327,48 +362,45 @@ export function AppStateProvider({ children, session }) {
     [userId]
   );
 
-  const changePassword = useCallback(
-    async (currentPassword, newPassword) => {
-      const { error: reauthError } = await supabase.auth.signInWithPassword({
-        email,
-        password: currentPassword,
-      });
-      if (reauthError) return { error: 'current_password_incorrect' };
+  // Password/email changes are verified server-side by the change-password/
+  // change-email edge functions (which reauth with currentPassword before
+  // applying anything) — a client-only "signInWithPassword then updateUser"
+  // sequence can't actually stop someone with a stolen JWT from calling
+  // PUT /auth/v1/user directly, skipping the reauth step entirely.
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const { error } = await supabase.functions.invoke('change-password', {
+      body: { currentPassword, newPassword },
+    });
+    if (error) {
+      const { code, message } = await extractFunctionError(error);
+      return { error: code, message };
+    }
+    return { error: null };
+  }, []);
 
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      return { error: error ? error.message : null };
-    },
-    [email]
-  );
+  const changeEmail = useCallback(async (currentPassword, newEmail) => {
+    const { error } = await supabase.functions.invoke('change-email', {
+      body: { currentPassword, newEmail },
+    });
+    if (error) {
+      const { code, message } = await extractFunctionError(error);
+      return { error: code, message };
+    }
 
-  const changeEmail = useCallback(
-    async (currentPassword, newEmail) => {
-      const { error: reauthError } = await supabase.auth.signInWithPassword({
-        email,
-        password: currentPassword,
-      });
-      if (reauthError) return { error: 'current_password_incorrect' };
+    // Best-effort notice to the OLD address — the change already succeeded
+    // either way, so a notify failure shouldn't block the user. invoke()
+    // resolves normally (doesn't throw) on a non-2xx response, so the
+    // returned error must be checked explicitly rather than relying on
+    // try/catch.
+    const { error: notifyError } = await supabase.functions.invoke('notify-email-change', {
+      body: { newEmail },
+    });
+    if (notifyError) {
+      console.warn('notify-email-change failed:', notifyError);
+    }
 
-      const { error } = await supabase.auth.updateUser(
-        { email: newEmail },
-        { emailRedirectTo: CONFIRM_EMAIL_REDIRECT }
-      );
-      if (error) return { error: error.message };
-
-      // Best-effort notice to the OLD address — the request already
-      // succeeded either way, so a notify failure shouldn't block the user.
-      try {
-        await supabase.functions.invoke('notify-email-change', {
-          body: { newEmail },
-        });
-      } catch (notifyError) {
-        console.warn('notify-email-change failed:', notifyError);
-      }
-
-      return { error: null };
-    },
-    [email]
-  );
+    return { error: null };
+  }, []);
 
   const dismissNotice = useCallback(
     async (noticeId) => {
@@ -410,84 +442,56 @@ export function AppStateProvider({ children, session }) {
     [userId]
   );
 
-  const deleteAccount = useCallback(async (reason) => {
+  // Server-side password reauth happens inside the delete-account edge
+  // function itself — previously this endpoint only required a valid
+  // bearer token, so a leaked JWT alone was enough to irreversibly delete
+  // an account.
+  const deleteAccount = useCallback(async (reason, currentPassword) => {
     const { error } = await supabase.functions.invoke('delete-account', {
-      body: { reason },
+      body: { reason, currentPassword },
     });
-    if (error) return { error: error.message };
+    if (error) {
+      const { code, message } = await extractFunctionError(error);
+      return { error: code, message };
+    }
     await supabase.auth.signOut();
     return { error: null };
   }, []);
 
-  const value = useMemo(
-    () => ({
-      loading,
-      customerName,
-      memberId,
-      email,
-      firstName,
-      lastName,
-      phone,
-      country,
-      address,
-      gender,
-      stamps,
-      lifetimeStamps,
-      stampLog,
-      rewards,
-      qrMode,
-      setQrMode,
-      scanStamp,
-      useReward,
-      signOut,
-      updateProfile,
-      changePassword,
-      changeEmail,
-      notices,
-      dismissNotice,
-      emailPrefGeneral,
-      emailPrefPersonalised,
-      updateEmailPreferences,
-      analyticsOptIn,
-      updateAnalyticsOptIn,
-      deleteAccount,
-      toast,
-      showToast,
-    }),
-    [
-      loading,
-      customerName,
-      memberId,
-      email,
-      firstName,
-      lastName,
-      phone,
-      country,
-      address,
-      gender,
-      stamps,
-      lifetimeStamps,
-      stampLog,
-      rewards,
-      qrMode,
-      scanStamp,
-      useReward,
-      signOut,
-      updateProfile,
-      changePassword,
-      changeEmail,
-      notices,
-      dismissNotice,
-      emailPrefGeneral,
-      emailPrefPersonalised,
-      updateEmailPreferences,
-      analyticsOptIn,
-      updateAnalyticsOptIn,
-      deleteAccount,
-      toast,
-      showToast,
-    ]
-  );
+  const value = {
+    loading,
+    customerName,
+    memberId,
+    email,
+    firstName,
+    lastName,
+    phone,
+    country,
+    address,
+    gender,
+    stamps,
+    lifetimeStamps,
+    stampLog,
+    rewards,
+    qrMode,
+    setQrMode,
+    scanStamp,
+    useReward,
+    signOut,
+    updateProfile,
+    changePassword,
+    changeEmail,
+    notices,
+    dismissNotice,
+    emailPrefGeneral,
+    emailPrefPersonalised,
+    updateEmailPreferences,
+    analyticsOptIn,
+    updateAnalyticsOptIn,
+    deleteAccount,
+    toast,
+    showToast,
+  };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;
 }

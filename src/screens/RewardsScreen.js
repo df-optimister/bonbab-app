@@ -7,9 +7,8 @@ import {
 } from 'react-native';
 import { colors } from '../constants/colors';
 import StampGrid from '../components/StampGrid';
+import { STAMP_GOAL } from '../constants/loyalty';
 import { useAppState } from '../context/AppStateContext';
-
-const STAMP_GOAL = 10;
 
 export default function RewardsScreen() {
   const { stamps, stampLog, rewards, lifetimeStamps, useReward } = useAppState();

@@ -215,3 +215,7 @@ export const COUNTRIES = RAW_COUNTRIES.map(([code, name, dial]) => ({
 }));
 
 export const DEFAULT_COUNTRY = COUNTRIES.find((c) => c.code === 'GB');
+
+export function getCountryFlag(name) {
+  return COUNTRIES.find((c) => c.name === name)?.flag ?? DEFAULT_COUNTRY.flag;
+}

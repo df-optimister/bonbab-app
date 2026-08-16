@@ -46,3 +46,6 @@ supabase/.temp/
 
 # internal business strategy doc — not for public repo
 reference/BONBAB_PROJECT_MASTER.md
+
+# Firebase config (project-specific, regenerable from Firebase console)
+google-services.json

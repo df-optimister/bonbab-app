@@ -98,11 +98,15 @@
   const successSignup = document.getElementById('success-signup');
   const successChange = document.getElementById('success-change');
 
-  function showSuccess(isEmailChange) {
+  async function showSuccess(isEmailChange) {
     checkingState.classList.add('hidden');
     successState.classList.remove('hidden');
     successSignup.classList.toggle('hidden', isEmailChange);
     successChange.classList.toggle('hidden', !isEmailChange);
+    // This page doesn't mutate anything itself, but confirming a link still
+    // establishes a session in this public static page's localStorage —
+    // clear it so it doesn't linger (matches reset-password.html's fix).
+    await client.auth.signOut();
   }
 
   function showInvalid() {

@@ -2,14 +2,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../constants/colors';
 import { useAppState } from '../context/AppStateContext';
-
-function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
+import { formatDate } from '../utils/date';
 
 export default function InboxScreen({ visible, onClose }) {
   const { notices, dismissNotice } = useAppState();

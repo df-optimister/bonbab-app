@@ -3,11 +3,22 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { colors } from '../constants/colors';
 import { COUNTRIES } from '../constants/countries';
 
-export default function CountryPickerModal({ visible, onClose, onSelect, title = 'Select country' }) {
+export default function CountryPickerModal({
+  visible,
+  onClose,
+  onSelect,
+  title = 'Select country',
+  searchDialCodes = false,
+  showDialCode = false,
+}) {
   const [search, setSearch] = useState('');
 
   const filtered = search.trim()
-    ? COUNTRIES.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()))
+    ? COUNTRIES.filter(
+        (c) =>
+          c.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+          (searchDialCodes && c.dial.includes(search.trim()))
+      )
     : COUNTRIES;
 
   function handleSelect(item) {
@@ -41,6 +52,7 @@ export default function CountryPickerModal({ visible, onClose, onSelect, title =
               <Pressable style={styles.item} onPress={() => handleSelect(item)}>
                 <Text style={styles.itemFlag}>{item.flag}</Text>
                 <Text style={styles.itemName}>{item.name}</Text>
+                {showDialCode && <Text style={styles.itemDial}>{item.dial}</Text>}
               </Pressable>
             )}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -96,6 +108,7 @@ const styles = StyleSheet.create({
   },
   itemFlag: { fontSize: 22, width: 30 },
   itemName: { flex: 1, fontSize: 14, color: colors.brown },
+  itemDial: { fontSize: 14, fontWeight: '700', color: colors.muted },
   separator: { height: 1, backgroundColor: colors.beige },
   cancel: {
     marginTop: 16,

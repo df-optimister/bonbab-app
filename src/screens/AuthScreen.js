@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -16,15 +14,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { colors } from '../constants/colors';
-import { COUNTRIES, DEFAULT_COUNTRY } from '../constants/countries';
+import { DEFAULT_COUNTRY, getCountryFlag } from '../constants/countries';
 import { CONFIRM_EMAIL_REDIRECT } from '../constants/urls';
 import PasswordInput from '../components/PasswordInput';
 import CountryPickerModal from '../components/CountryPickerModal';
+import GenderPicker from '../components/GenderPicker';
+import SubmitButton from '../components/SubmitButton';
 
 const RESET_PASSWORD_REDIRECT =
   'https://thunderous-peony-a3ce95.netlify.app/reset-password';
-
-const GENDER_OPTIONS = ['Female', 'Male', 'Non-binary', 'Prefer not to say'];
 
 export default function AuthScreen({ onLoginSuccess }) {
   const [mode, setMode] = useState('signin');
@@ -45,7 +43,6 @@ export default function AuthScreen({ onLoginSuccess }) {
 
   // Dial code picker modal
   const [showDialPicker, setShowDialPicker] = useState(false);
-  const [dialSearch, setDialSearch] = useState('');
 
   // Country picker modal
   const [showCountryPicker, setShowCountryPicker] = useState(false);
@@ -55,15 +52,18 @@ export default function AuthScreen({ onLoginSuccess }) {
   const [resetEmail, setResetEmail] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
 
-  const filteredCountries = dialSearch.trim()
-    ? COUNTRIES.filter(
-        (c) =>
-          c.name.toLowerCase().includes(dialSearch.toLowerCase()) ||
-          c.dial.includes(dialSearch)
-      )
-    : COUNTRIES;
+  const countryFlag = getCountryFlag(country);
 
-  const countryFlag = COUNTRIES.find((c) => c.name === country)?.flag ?? DEFAULT_COUNTRY.flag;
+  function resetSignupFields() {
+    setPassword('');
+    setFirstName('');
+    setLastName('');
+    setPhoneNumber('');
+    setSelectedDial(DEFAULT_COUNTRY);
+    setCountry(DEFAULT_COUNTRY.name);
+    setAddress('');
+    setGender(null);
+  }
 
   async function handleSignIn() {
     setLoading(true);
@@ -163,14 +163,7 @@ export default function AuthScreen({ onLoginSuccess }) {
     const savedEmail = email.trim().toLowerCase();
     setMode('signin');
     setEmail(savedEmail);
-    setPassword('');
-    setFirstName('');
-    setLastName('');
-    setPhoneNumber('');
-    setSelectedDial(DEFAULT_COUNTRY);
-    setCountry(DEFAULT_COUNTRY.name);
-    setAddress('');
-    setGender(null);
+    resetSignupFields();
 
     Alert.alert(
       'Account created! 🎉',
@@ -206,15 +199,7 @@ export default function AuthScreen({ onLoginSuccess }) {
 
   function switchMode() {
     setMode(mode === 'signin' ? 'signup' : 'signin');
-    setPassword('');
-    setFirstName('');
-    setLastName('');
-    setPhoneNumber('');
-    setSelectedDial(DEFAULT_COUNTRY);
-    setCountry(DEFAULT_COUNTRY.name);
-    setAddress('');
-    setGender(null);
-    setDialSearch('');
+    resetSignupFields();
   }
 
   const isSignIn = mode === 'signin';
@@ -291,7 +276,7 @@ export default function AuthScreen({ onLoginSuccess }) {
           />
           <PasswordInput
             style={styles.input}
-            placeholder="Password (min. 6 characters) *"
+            placeholder="Password *"
             placeholderTextColor={colors.muted}
             value={password}
             onChangeText={setPassword}
@@ -299,6 +284,11 @@ export default function AuthScreen({ onLoginSuccess }) {
             returnKeyType={isSignIn ? 'done' : 'next'}
             onSubmitEditing={isSignIn ? handleSignIn : undefined}
           />
+          {!isSignIn && (
+            <Text style={styles.passwordHint}>
+              Min. 6 characters, with an uppercase letter, a lowercase letter, a number, and a symbol.
+            </Text>
+          )}
 
           {isSignIn && (
             <Pressable onPress={openForgotPassword} style={styles.forgotLink}>
@@ -314,7 +304,7 @@ export default function AuthScreen({ onLoginSuccess }) {
               <View style={styles.phoneRow}>
                 <Pressable
                   style={styles.dialButton}
-                  onPress={() => { setDialSearch(''); setShowDialPicker(true); }}
+                  onPress={() => setShowDialPicker(true)}
                 >
                   <Text style={styles.dialButtonText}>
                     {selectedDial.flag} {selectedDial.dial}
@@ -353,40 +343,18 @@ export default function AuthScreen({ onLoginSuccess }) {
 
               <Text style={styles.sectionLabel}>Gender *</Text>
 
-              <View style={styles.genderRow}>
-                {GENDER_OPTIONS.map((option) => (
-                  <Pressable
-                    key={option}
-                    style={[styles.genderChip, gender === option && styles.genderChipActive]}
-                    onPress={() => setGender(option)}
-                  >
-                    <Text
-                      style={[
-                        styles.genderChipText,
-                        gender === option && styles.genderChipTextActive,
-                      ]}
-                    >
-                      {option}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
+              <GenderPicker value={gender} onChange={setGender} style={styles.genderRow} />
             </>
           )}
 
-          <Pressable
-            style={[styles.button, (!canSubmit || loading) && styles.buttonDisabled]}
+          <SubmitButton
+            disabled={!canSubmit}
+            loading={loading}
             onPress={isSignIn ? handleSignIn : handleSignUp}
-            disabled={!canSubmit || loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>
-                {isSignIn ? 'Sign In →' : 'Create Account →'}
-              </Text>
-            )}
-          </Pressable>
+            label={isSignIn ? 'Sign In →' : 'Create Account →'}
+            style={styles.button}
+            textStyle={styles.buttonText}
+          />
 
           <Pressable onPress={switchMode} style={styles.switchLink}>
             <Text style={styles.switchLinkText}>
@@ -399,50 +367,21 @@ export default function AuthScreen({ onLoginSuccess }) {
       </KeyboardAvoidingView>
 
       {/* ── Dial code picker modal ── */}
-      <Modal
+      <CountryPickerModal
         visible={showDialPicker}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowDialPicker(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Select country code</Text>
-            <TextInput
-              style={styles.modalSearch}
-              placeholder="Search country or code..."
-              placeholderTextColor={colors.muted}
-              value={dialSearch}
-              onChangeText={setDialSearch}
-              autoFocus
-            />
-            <FlatList
-              data={filteredCountries}
-              keyExtractor={(item) => item.code}
-              renderItem={({ item }) => (
-                <Pressable
-                  style={styles.dialItem}
-                  onPress={() => {
-                    setSelectedDial(item);
-                    setShowDialPicker(false);
-                  }}
-                >
-                  <Text style={styles.dialItemFlag}>{item.flag}</Text>
-                  <Text style={styles.dialItemName}>{item.name}</Text>
-                  <Text style={styles.dialItemCode}>{item.dial}</Text>
-                </Pressable>
-              )}
-              ItemSeparatorComponent={() => <View style={styles.separator} />}
-            />
-            <Pressable
-              onPress={() => setShowDialPicker(false)}
-              style={styles.modalCancel}
-            >
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setShowDialPicker(false)}
+        onSelect={(item) => {
+          setSelectedDial(item);
+          // Auto-fill the address country to match — most signups share a
+          // country for both. Country still has its own independent picker
+          // right below, so this is a convenience default, not a lock;
+          // picking Country separately after this always overrides it.
+          setCountry(item.name);
+        }}
+        searchDialCodes
+        showDialCode
+        title="Select country code"
+      />
 
       {/* ── Country picker modal ── */}
       <CountryPickerModal
@@ -475,17 +414,13 @@ export default function AuthScreen({ onLoginSuccess }) {
               autoCapitalize="none"
               autoFocus
             />
-            <Pressable
-              style={[styles.button, resetLoading && styles.buttonDisabled]}
+            <SubmitButton
+              loading={resetLoading}
               onPress={handleSendResetLink}
-              disabled={resetLoading}
-            >
-              {resetLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>Send Reset Link</Text>
-              )}
-            </Pressable>
+              label="Send Reset Link"
+              style={styles.button}
+              textStyle={styles.buttonText}
+            />
             <Pressable
               onPress={() => setShowForgotPassword(false)}
               style={styles.modalCancel}
@@ -540,21 +475,7 @@ const styles = StyleSheet.create({
   },
   nameRow: { flexDirection: 'row', gap: 8 },
   nameInput: { flex: 1 },
-  genderRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
-  genderChip: {
-    backgroundColor: '#fff',
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: colors.beige,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  genderChipActive: {
-    backgroundColor: colors.red,
-    borderColor: colors.red,
-  },
-  genderChipText: { fontSize: 13, color: colors.brown, fontWeight: '600' },
-  genderChipTextActive: { color: '#fff' },
+  genderRow: { marginBottom: 4 },
   phoneRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   dialButton: {
     flexDirection: 'row',
@@ -594,18 +515,16 @@ const styles = StyleSheet.create({
     color: colors.brown,
   },
   button: {
-    backgroundColor: colors.red,
     borderRadius: 14,
     paddingVertical: 15,
-    alignItems: 'center',
     marginTop: 8,
   },
-  buttonDisabled: { backgroundColor: '#e7d3d3' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { fontSize: 16 },
   switchLink: { alignItems: 'center', marginTop: 20 },
   switchLinkText: { color: colors.muted, fontSize: 13 },
   forgotLink: { alignItems: 'flex-end', marginBottom: 14 },
   forgotLinkText: { color: colors.red, fontSize: 13, fontWeight: '600' },
+  passwordHint: { fontSize: 11, color: colors.muted, marginTop: -6, marginBottom: 14 },
   forgotSubtext: {
     fontSize: 13,
     color: colors.muted,
@@ -647,16 +566,6 @@ const styles = StyleSheet.create({
     color: colors.brown,
     marginBottom: 12,
   },
-  dialItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 12,
-  },
-  dialItemFlag: { fontSize: 22, width: 30 },
-  dialItemName: { flex: 1, fontSize: 14, color: colors.brown },
-  dialItemCode: { fontSize: 14, fontWeight: '700', color: colors.muted },
-  separator: { height: 1, backgroundColor: colors.beige },
   modalCancel: {
     marginTop: 16,
     alignItems: 'center',

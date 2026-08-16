@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   Pressable,
@@ -12,18 +11,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../constants/colors';
-import { COUNTRIES, DEFAULT_COUNTRY } from '../constants/countries';
+import { getCountryFlag } from '../constants/countries';
 import { useAppState } from '../context/AppStateContext';
 import PasswordInput from '../components/PasswordInput';
 import CountryPickerModal from '../components/CountryPickerModal';
+import GenderPicker from '../components/GenderPicker';
+import SubmitButton from '../components/SubmitButton';
 import EmailPreferencesScreen from './EmailPreferencesScreen';
 import TrackingAnalyticsScreen from './TrackingAnalyticsScreen';
 import HelpScreen from './HelpScreen';
 import TermsOfUseScreen from './TermsOfUseScreen';
 import PrivacyStatementScreen from './PrivacyStatementScreen';
 import DeleteAccountScreen from './DeleteAccountScreen';
-
-const GENDER_OPTIONS = ['Female', 'Male', 'Non-binary', 'Prefer not to say'];
 
 export default function SettingsScreen({ visible, onClose }) {
   const {
@@ -54,8 +53,7 @@ export default function SettingsScreen({ visible, onClose }) {
   const [savingProfile, setSavingProfile] = useState(false);
   const [showCountryPicker, setShowCountryPicker] = useState(false);
 
-  const editCountryFlag =
-    COUNTRIES.find((c) => c.name === editCountry)?.flag ?? DEFAULT_COUNTRY.flag;
+  const editCountryFlag = getCountryFlag(editCountry);
 
   // Email form
   const [newEmail, setNewEmail] = useState(email);
@@ -133,20 +131,23 @@ export default function SettingsScreen({ visible, onClose }) {
       return;
     }
     setSavingEmail(true);
-    const { error } = await changeEmail(emailPassword, trimmed);
+    const { error, message } = await changeEmail(emailPassword, trimmed);
     setSavingEmail(false);
     if (error === 'current_password_incorrect') {
       Alert.alert('Incorrect password', 'Your current password is incorrect.');
       return;
     }
     if (error) {
-      Alert.alert('Error', error);
+      Alert.alert('Error', message || error);
       return;
     }
     setSection(null);
+    // Applied immediately server-side (no new-address confirmation click —
+    // see change-email edge function comments). The old-address notice is
+    // best-effort and may silently fail, so it's not promised here.
     Alert.alert(
-      'Confirm your new email',
-      "We've sent a confirmation link to your new email address, and a notice to your current email. Click the link to complete the change, then sign in again.",
+      'Email updated',
+      `Your email has been changed to ${trimmed}. Please sign in again.`,
       [{ text: 'OK', onPress: () => { onClose(); signOut(); } }]
     );
   }
@@ -165,21 +166,35 @@ export default function SettingsScreen({ visible, onClose }) {
       return;
     }
     setSavingPassword(true);
-    const { error } = await changePassword(currentPassword, newPassword);
+    const { error, message } = await changePassword(currentPassword, newPassword);
     setSavingPassword(false);
     if (error === 'current_password_incorrect') {
       Alert.alert('Incorrect password', 'Your current password is incorrect.');
       return;
     }
-    if (error) {
-      Alert.alert('Error', error);
+    if (error === 'weak_password') {
+      Alert.alert(
+        'Password too weak',
+        message || 'Password must include an uppercase letter, a lowercase letter, a number, and a symbol.'
+      );
       return;
     }
-    Alert.alert('Done', 'Password updated successfully.');
+    if (error) {
+      Alert.alert('Error', message || error);
+      return;
+    }
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
     setSection(null);
+    // The old session is revoked server-side the moment the password
+    // changes — sign out immediately so the app doesn't sit in a stale
+    // "looks logged in but every call now 401s" state.
+    Alert.alert(
+      'Password updated',
+      'Your password has been changed. Please sign in again.',
+      [{ text: 'OK', onPress: () => { onClose(); signOut(); } }]
+    );
   }
 
   function toggleSection(name) {
@@ -262,35 +277,18 @@ export default function SettingsScreen({ visible, onClose }) {
                 autoCapitalize="words"
               />
               <Text style={styles.fieldLabel}>Gender</Text>
-              <View style={styles.genderRow}>
-                {GENDER_OPTIONS.map((option) => (
-                  <Pressable
-                    key={option}
-                    style={[styles.genderChip, editGender === option && styles.genderChipActive]}
-                    onPress={() => setEditGender(option)}
-                  >
-                    <Text
-                      style={[
-                        styles.genderChipText,
-                        editGender === option && styles.genderChipTextActive,
-                      ]}
-                    >
-                      {option}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable
-                style={[styles.saveButton, savingProfile && styles.saveButtonDisabled]}
+              <GenderPicker
+                value={editGender}
+                onChange={setEditGender}
+                chipBackground={colors.cream}
+                style={styles.genderRow}
+              />
+              <SubmitButton
+                loading={savingProfile}
                 onPress={handleSaveProfile}
-                disabled={savingProfile}
-              >
-                {savingProfile ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Save Changes</Text>
-                )}
-              </Pressable>
+                label="Save Changes"
+                style={styles.saveButton}
+              />
             </View>
           )}
 
@@ -323,17 +321,12 @@ export default function SettingsScreen({ visible, onClose }) {
                 onChangeText={setEmailPassword}
                 autoCapitalize="none"
               />
-              <Pressable
-                style={[styles.saveButton, savingEmail && styles.saveButtonDisabled]}
+              <SubmitButton
+                loading={savingEmail}
                 onPress={handleChangeEmail}
-                disabled={savingEmail}
-              >
-                {savingEmail ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Send Confirmation Link</Text>
-                )}
-              </Pressable>
+                label="Update Email"
+                style={styles.saveButton}
+              />
             </View>
           )}
 
@@ -355,12 +348,15 @@ export default function SettingsScreen({ visible, onClose }) {
               />
               <PasswordInput
                 style={styles.input}
-                placeholder="New password (min. 6 characters)"
+                placeholder="New password"
                 placeholderTextColor={colors.muted}
                 value={newPassword}
                 onChangeText={setNewPassword}
                 autoCapitalize="none"
               />
+              <Text style={styles.passwordHint}>
+                Min. 6 characters, with an uppercase letter, a lowercase letter, a number, and a symbol.
+              </Text>
               <PasswordInput
                 style={styles.input}
                 placeholder="Confirm new password"
@@ -371,17 +367,12 @@ export default function SettingsScreen({ visible, onClose }) {
                 returnKeyType="done"
                 onSubmitEditing={handleChangePassword}
               />
-              <Pressable
-                style={[styles.saveButton, savingPassword && styles.saveButtonDisabled]}
+              <SubmitButton
+                loading={savingPassword}
                 onPress={handleChangePassword}
-                disabled={savingPassword}
-              >
-                {savingPassword ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Update Password</Text>
-                )}
-              </Pressable>
+                label="Update Password"
+                style={styles.saveButton}
+              />
             </View>
           )}
 
@@ -492,21 +483,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 8,
   },
-  genderRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  genderChip: {
-    backgroundColor: colors.cream,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: colors.beige,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-  },
-  genderChipActive: {
-    backgroundColor: colors.red,
-    borderColor: colors.red,
-  },
-  genderChipText: { fontSize: 13, color: colors.brown, fontWeight: '600' },
-  genderChipTextActive: { color: '#fff' },
+  genderRow: { marginBottom: 14 },
   countryButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -516,6 +493,12 @@ const styles = StyleSheet.create({
   panelHint: {
     fontSize: 12,
     color: colors.muted,
+    marginBottom: 10,
+  },
+  passwordHint: {
+    fontSize: 11,
+    color: colors.muted,
+    marginTop: -6,
     marginBottom: 10,
   },
   input: {
@@ -530,14 +513,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   saveButton: {
-    backgroundColor: colors.red,
     borderRadius: 12,
     paddingVertical: 13,
-    alignItems: 'center',
     marginTop: 4,
   },
-  saveButtonDisabled: { backgroundColor: '#e7d3d3' },
-  saveButtonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   signOutButton: {
     borderWidth: 1.5,
     borderColor: colors.red,
